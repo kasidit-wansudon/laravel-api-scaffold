@@ -18,6 +18,7 @@ return [
     'duplicate' => 'This already exists.',
     'last_admin' => 'At least one active administrator has to remain.',
     'malformed_json' => 'The body is not valid JSON.',
+    'malformed_text' => 'The text is not valid UTF-8 or contains a NUL character.',
     'invalid_cursor' => 'The cursor is invalid.',
     'version_gone' => 'API :version has been switched off, use :successor.',
 ];

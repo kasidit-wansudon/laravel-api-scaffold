@@ -38,12 +38,12 @@ class UserController extends Controller
                 $this->keepAnAdmin($user);
             }
 
-            // A new password or a disabled account ends all sessions of that user.
-            if ($user->isDirty('password') || ! $user->is_active) {
+            $user->save();
+
+            // A new password or a disabled account ends all sessions of that user. After save(), see PersonalAccessToken::rotate().
+            if ($user->wasChanged('password') || ! $user->is_active) {
                 $user->tokens()->delete();
             }
-
-            $user->save();
         });
 
         return $this->success(new $this->resource($user));
@@ -53,8 +53,8 @@ class UserController extends Controller
     {
         DB::transaction(function () use ($user) {
             $this->keepAnAdmin($user);
-            $user->tokens()->delete();
             $user->delete();
+            $user->tokens()->delete();
         });
 
         return $this->success();

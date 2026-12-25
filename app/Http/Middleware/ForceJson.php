@@ -17,6 +17,12 @@ class ForceJson
             abort(400, __('api.malformed_json'));
         }
 
+        // No database keeps such text and no JSON can carry it back.
+        $input = $request->input();
+        array_walk_recursive($input, fn (mixed $value) => abort_if(
+            is_string($value) && (str_contains($value, "\0") || ! mb_check_encoding($value, 'UTF-8')), 400, __('api.malformed_text'),
+        ));
+
         return $next($request);
     }
 }

@@ -38,10 +38,15 @@ class PersonalAccessToken extends SanctumToken
         return $new;
     }
 
-    /** Deleting the old row decides who wins when the same token is exchanged twice at once. */
+    /**
+     * Deleting the old row decides who wins when the same token is exchanged twice at once. The lock on the user
+     * comes first: who ends all sessions writes the user before he deletes the tokens, so he does not miss the new one.
+     */
     public function rotate(): NewAccessToken
     {
         return DB::transaction(function () {
+            User::whereKey($this->tokenable_id)->lockForUpdate()->first();
+
             if (static::whereKey($this->getKey())->delete() === 0) {
                 throw new AuthenticationException;
             }

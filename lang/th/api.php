@@ -18,6 +18,7 @@ return [
     'duplicate' => 'มีข้อมูลนี้อยู่แล้ว',
     'last_admin' => 'ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อยหนึ่งคน',
     'malformed_json' => 'เนื้อหาไม่ใช่ JSON ที่ถูกต้อง',
+    'malformed_text' => 'ข้อความไม่ใช่ UTF-8 ที่ถูกต้อง หรือมีอักขระ NUL',
     'invalid_cursor' => 'cursor ไม่ถูกต้อง',
     'version_gone' => 'API :version ปิดให้บริการแล้ว กรุณาใช้ :successor',
 ];

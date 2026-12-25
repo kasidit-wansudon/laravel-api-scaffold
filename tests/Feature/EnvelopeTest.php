@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -75,6 +76,28 @@ class EnvelopeTest extends TestCase
             ->assertStatus(422);
     }
 
+    public static function unstorableTexts(): array
+    {
+        return [
+            'not UTF-8' => ['application/x-www-form-urlencoded', "name=\xff&email=a@example.com&password=long+enough"],
+            'a NUL byte' => ['application/json', '{"name":"Ann","email":"a@example.com","password":"long\u0000enough"}'],
+        ];
+    }
+
+    /** One such name in the table, and nobody could read the list of users any more. */
+    #[DataProvider('unstorableTexts')]
+    public function test_text_that_cannot_be_stored_or_answered_is_refused(string $type, string $body): void
+    {
+        parse_str($type === 'application/json' ? '' : $body, $form);
+        $token = $this->login(User::factory()->admin()->create());
+
+        $this->call('POST', '/api/v1/users', $form, server: ['CONTENT_TYPE' => $type, 'HTTP_AUTHORIZATION' => "Bearer $token"], content: $body)
+            ->assertStatus(400)->assertJsonPath('success', false);
+
+        $this->api('GET', '/api/v1/users', $token)->assertOk()->assertJsonCount(1, 'data');
+        $this->api('GET', '/api/v1/users?cursor=%FF', $token)->assertStatus(400);
+    }
+
     public function test_health(): void
     {
         $this->getJson('/health')->assertOk()->assertExactJson(['success' => true, 'data' => ['status' => 'ok']]);
@@ -84,5 +107,12 @@ class EnvelopeTest extends TestCase
         $this->getJson('/health')->assertStatus(503)
             ->assertJsonPath('errors', ['cache' => ['unreachable']])
             ->assertDontSee('secret');
+    }
+
+    public function test_health_without_a_database(): void
+    {
+        DB::shouldReceive('select')->andThrow(new RuntimeException('no route to host'));
+
+        $this->getJson('/health')->assertStatus(503)->assertJsonPath('errors', ['database' => ['unreachable']]);
     }
 }

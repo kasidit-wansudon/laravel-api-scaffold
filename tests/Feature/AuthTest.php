@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -54,6 +55,37 @@ class AuthTest extends TestCase
             ->assertStatus(401)->getContent());
 
         $this->assertCount(1, $answers->unique());
+    }
+
+    public function test_an_unknown_address_takes_as_long_as_a_wrong_password(): void
+    {
+        $user = User::factory()->create();
+        $work = 0;
+        $hasher = app('hash')->driver();
+        Hash::shouldReceive('make')->andReturnUsing(function ($value) use (&$work, $hasher) {
+            $work++;
+
+            return $hasher->make($value);
+        });
+        Hash::shouldReceive('check')->andReturnUsing(function ($value, $hash) use (&$work, $hasher) {
+            $work++;
+
+            return $hasher->check($value, $hash);
+        });
+
+        foreach ([$user->email, 'nobody@example.com'] as $email) {
+            $work = 0;
+            $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'wrong'])->assertStatus(401);
+            $this->assertSame(1, $work, $email);
+        }
+    }
+
+    /** MySQL finds "ann" when asked for "ánn", and every spelling would have five tries of its own. */
+    public function test_another_spelling_of_the_address_does_not_log_in(): void
+    {
+        User::factory()->create(['email' => 'ann@example.com']);
+
+        $this->postJson('/api/v1/auth/login', ['email' => 'ánn@example.com', 'password' => 'password'])->assertStatus(401);
     }
 
     public function test_refresh_replaces_the_token(): void

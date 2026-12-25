@@ -9,6 +9,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -27,18 +28,35 @@ class AuthController extends Controller
             'device_name' => ['string', 'max:100'],
         ]);
 
-        $user = User::firstWhere('email', Str::lower($input['email']));
+        $email = Str::lower($input['email']);
+        $user = User::firstWhere('email', $email);
 
-        // An unknown address costs as much time as a wrong password.
-        $known = Hash::check($input['password'], $user->password ?? self::unknownUserHash());
+        // MySQL also finds "ann" for "ánn", and every spelling has a rate limit of its own.
+        if ($user?->email !== $email) {
+            Hash::make('nobody'); // an unknown address costs as much time as a wrong password
 
-        if (! $user || ! $known || ! $user->is_active) {
             return $this->error(__('api.credentials'), 401);
         }
 
-        $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->save();
+        $token = Hash::check($input['password'], $user->password)
+            ? $this->open($user, $request->ip(), $input['device_name'] ?? 'api')
+            : null;
 
-        return $this->token(PersonalAccessToken::issue($user, $input['device_name'] ?? 'api'));
+        return $token ? $this->token($token) : $this->error(__('api.credentials'), 401);
+    }
+
+    /** Reads the user again under a lock: the password that was right a moment ago may just have been changed. */
+    private function open(User $checked, string $ip, string $device): ?NewAccessToken
+    {
+        return DB::transaction(function () use ($checked, $ip, $device) {
+            $user = User::whereKey($checked->id)->lockForUpdate()->first();
+            if ($user?->password !== $checked->password || ! $user->is_active) {
+                return null;
+            }
+            $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $ip])->save();
+
+            return PersonalAccessToken::issue($user, $device);
+        });
     }
 
     public function refresh(Request $request): JsonResponse
@@ -97,12 +115,5 @@ class AuthController extends Controller
             'expires_at' => $new->accessToken->expires_at,
             'session_expires_at' => $new->accessToken->session_expires_at,
         ]);
-    }
-
-    private static function unknownUserHash(): string
-    {
-        static $hash;
-
-        return $hash ??= Hash::make(Str::random());
     }
 }

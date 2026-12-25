@@ -24,6 +24,7 @@ class UserTest extends TestCase
         $this->api('PUT', "/api/v1/users/$id", $token, ['name' => 'Anna'])->assertOk()->assertJsonPath('data.name', 'Anna');
         $this->login(User::find($id), 'long enough');
         $this->api('DELETE', "/api/v1/users/$id", $token)->assertOk();
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $id]);
         $this->api('GET', "/api/v1/users/$id", $token)->assertStatus(404);
     }
 
@@ -95,14 +96,17 @@ class UserTest extends TestCase
 
     public function test_the_first_administrator_comes_from_the_command_line(): void
     {
-        User::factory()->create(['email' => 'ann@example.com', 'is_active' => false]);
+        $ann = User::factory()->create(['email' => 'ann@example.com']);
+        $stranger = $this->login($ann);
+        $ann->update(['is_active' => false]);
 
         $this->artisan('make:admin', ['email' => 'ANN@example.com'])
             ->expectsQuestion('Password', 'typed by hand')
             ->assertSuccessful();
 
-        $this->login($ann = User::sole(), 'typed by hand');
+        $this->login($ann->refresh(), 'typed by hand');
         $this->assertTrue($ann->is_admin);
+        $this->api('GET', '/api/v1/auth/me', $stranger)->assertStatus(401);
     }
 
     public function test_one_administrator_has_to_remain(): void

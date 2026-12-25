@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
@@ -69,6 +70,42 @@ class RaceTest extends TestCase
 
         $this->assertSame([409], $codes);
         $this->assertTrue($ann->fresh()->is_admin);
+    }
+
+    public function test_the_old_password_is_worth_nothing_once_it_is_changed(): void
+    {
+        $user = User::factory()->create();
+
+        // The change is on its way when somebody logs in with the password that is still valid for him.
+        DB::beginTransaction();
+        $user->update(['password' => 'a new password']);
+
+        $codes = $this->atOnce([['POST', '/api/v1/auth/login', '', ['email' => $user->email, 'password' => 'password']]], function () {
+            usleep(700_000);
+            DB::commit();
+        });
+
+        $this->assertSame([401], $codes);
+        $this->assertSame(0, PersonalAccessToken::count());
+    }
+
+    public function test_a_session_that_is_being_refreshed_ends_with_the_password(): void
+    {
+        $user = User::factory()->create();
+        $this->login($user);
+        $reset = ['email' => $user->email, 'token' => Password::createToken($user), 'password' => 'a new password'];
+
+        // The old token is gone and the new one not visible yet when the password is reset.
+        DB::beginTransaction();
+        PersonalAccessToken::sole()->rotate();
+
+        $codes = $this->atOnce([['POST', '/api/v1/auth/reset-password', '', $reset]], function () {
+            usleep(700_000);
+            DB::commit();
+        });
+
+        $this->assertSame([200], $codes);
+        $this->assertSame(0, PersonalAccessToken::count());
     }
 
     public function test_the_same_address_is_registered_once(): void
