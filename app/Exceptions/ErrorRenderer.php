@@ -42,7 +42,7 @@ class ErrorRenderer
             $this->message($e, $status),
             $status,
             headers: $e instanceof HttpExceptionInterface ? $e->getHeaders() : ($status === 401 ? ['WWW-Authenticate' => 'Bearer'] : []),
-            extra: $status >= 500 && config('app.debug')
+            extra: ! $e instanceof HttpExceptionInterface && $status === 500 && config('app.debug')
                 ? ['debug' => ['exception' => $e::class, 'message' => $e->getMessage(), 'at' => $e->getFile().':'.$e->getLine()]]
                 : [],
         );
