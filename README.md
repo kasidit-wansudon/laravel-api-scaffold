@@ -49,7 +49,7 @@ The other user is `member@example.com`, also with `password`. Both are created o
 
 This holds for all answers of the application, also for unknown addresses, wrong methods, broken JSON, too many requests, maintenance mode and crashes. Errors of the framework are not passed on, because their texts name classes and tables; with `APP_DEBUG=true` a crash carries a `debug` field.
 
-In a controller: `return $this->success($data)`, `$this->error($message, 409)` or `$this->page($paginator, SomeResource::class)`. Everywhere else throw or `abort()`.
+In a controller: `return $this->success($data)`, `$this->error($message, 409)` or `$this->page($paginator, SomeResource::class)`. Everywhere else throw or `abort()`. The common statuses, such as 403 and 404, always carry the text from `lang/*/api.php`; a message given to `abort()` is shown for the others, for example 409.
 
 ## Endpoints
 
@@ -71,7 +71,7 @@ Each exists below `/api/v1` and `/api/v2`.
 
 ## Decisions you inherit
 
-**Tokens.** A token opens the API for 60 minutes. After that it can do one thing: be exchanged at `/auth/refresh`, once, until 30 days after the login. Then a password is needed again; refreshing does not move that date. If two requests exchange the same token at the same moment, one of them gets 401, so a client has to refresh in one place. A disabled user is out with his next request.
+**Tokens.** A token opens the API for 60 minutes. After that it can do one thing: be exchanged at `/auth/refresh`, once, until 30 days after the login. Then a password is needed again; refreshing does not move that date. If two requests exchange the same token at the same moment, one of them gets 401, so a client has to refresh in one place. A disabled user is out with his next request. Rows of ended sessions are deleted by the scheduler, so let cron run `php artisan schedule:run` every minute.
 
 **What strangers can learn.** Unknown address, wrong password and disabled account give the same answer. `forgot-password` only writes a job, so its duration tells nothing either. The mail therefore needs a worker: `php artisan queue:work`. With the default `MAIL_MAILER=log` it ends up in `storage/logs/laravel.log`.
 
